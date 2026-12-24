@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { clamp, fetchSkillCard, parseSlug, searchSkills } from './api.js'
+import { clamp, fetchSkillCard, parseSkillRef, parseSlug, searchSkills } from './api.js'
 import { parseCategory } from './categories.js'
 import { assignConfig, publicConfig, sanitizePatch, sanitizeSortBy, writeOverlay } from './config-store.js'
 import { BOOT_ID, progress, publicInstallStatus } from './dsh-cli.js'
@@ -200,11 +200,12 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, cfg: 
       }
     }
     if (method === 'detail') {
-      const slug = parseSlug(String(body.slug || url.searchParams.get('slug') || ''))
+      const ref = parseSkillRef(String(body.slug || url.searchParams.get('slug') || ''))
+      const slug = parseSlug(ref)
       const installed = await installedSlugs(cfg.skillsDir)
       const [card, rating] = await Promise.all([
-        fetchSkillCard(slug, cfg, installed),
-        fetchEvalScore(slug, cfg),
+        fetchSkillCard(ref, cfg, installed),
+        fetchEvalScore(ref, cfg),
       ])
       if (card && rating != null) card.rating = rating
       return sendJson(res, 200, {
@@ -216,10 +217,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, cfg: 
       })
     }
     if (method === 'skillTab') {
-      const slug = parseSlug(String(body.slug || url.searchParams.get('slug') || ''))
+      const ref = parseSkillRef(String(body.slug || url.searchParams.get('slug') || ''))
+      const slug = parseSlug(ref)
       const tab = String(body.tab || url.searchParams.get('tab') || '').trim()
       if (!tab) return sendJson(res, 400, { ok: false, error: '缺少 tab' })
-      const result = await fetchSkillTab(slug, tab, cfg)
+      const result = await fetchSkillTab(ref, tab, cfg)
       return sendJson(res, 200, { ok: true, slug, ...result })
     }
     sendJson(res, 400, { ok: false, error: 'unknown method' })
@@ -250,7 +252,7 @@ export async function handleIcon(req: IncomingMessage, res: ServerResponse, cfg:
 
 async function attachRatings(items: SkillCard[], cfg: PluginConfig): Promise<void> {
   await Promise.all(items.slice(0, 24).map(async (it) => {
-    const rating = await fetchEvalScore(it.slug, cfg)
+    const rating = await fetchEvalScore(it.canonicalName || it.slug, cfg)
     if (rating != null) it.rating = rating
   }))
 }

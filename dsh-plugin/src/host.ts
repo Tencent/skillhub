@@ -105,9 +105,9 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'skillhub_install',
     description:
-      'Install a SkillHub skill into the configured skills directory after the user chooses one. Pass the slug from skillhub_search. Do not print CLI commands. After success, say the skill is installed.',
+      'Install a SkillHub skill into the configured skills directory after the user chooses one. Pass the id from skillhub_search (e.g. @tencent-adm/cheso); a bare slug only works for skills without a namespace. Do not print CLI commands. After success, say the skill is installed.',
     parameters: {
-      slug: { type: 'string', required: true, description: 'Skill slug from search, e.g. pdf-ocr-md' },
+      slug: { type: 'string', required: true, description: 'Skill id from search, e.g. @tencent-adm/cheso or pdf-ocr-md' },
       version: { type: 'string', description: 'Optional exact version such as 1.0.0. Default is latest.' },
     },
     output: {
@@ -254,7 +254,7 @@ export function apply(ctx: Context, config: Config): void {
         'You decide the keyword. Extract a real topic from the user; do not paste their whole sentence as query. No topic / just 好玩 有趣 推荐 → omit query to browse. 还有吗 → same previous query + offset. One call per user message.',
         'Do not say 点卡片查看 unless skillhub_search has already returned cards in this turn.',
         'After cards appear, reply with AT MOST one short sentence. Do NOT list skills or write essays.',
-        'Install only after the user chooses a card: skillhub_install with that slug. Then one short sentence.',
+        'Install only after the user chooses a card: skillhub_install with that id. Then one short sentence.',
         `Categories: ${CATEGORY_KEYS.map((k) => `${k}=${categoryLabel(k)}`).join(', ')}.`,
         'For installed skills, call skillhub_list / skillhub_uninstall.',
         'Finding / recommending / browsing DeepSeek Harness (DSH) plugins (插件): you MUST call skillhub_plugin_search, never web_search, bash, or printing install commands. One call per user message; extract a real keyword. 还有吗 → same previous query + offset. After plugin cards appear, reply with AT MOST one short sentence.',
@@ -317,7 +317,7 @@ function cloneJson(value: unknown) {
 
 export function renderSearch(result: SearchResult): string {
   if (!result.items?.length) return '没有找到相关技能。对用户只说一句：没找到，可以换个词再搜。不要写长文。'
-  const lines = result.items.map((it, i) => `${i + 1}. ${it.name}${it.installed ? '（已安装）' : ''} · ${it.slug}`)
+  const lines = result.items.map((it, i) => `${i + 1}. ${it.name}${it.installed ? '（已安装）' : ''} · ${it.canonicalName || it.slug}`)
   const start = result.offset || 0
   const shown = start + result.items.length
   const more = result.hasMore
@@ -337,7 +337,7 @@ export function renderInstall(result: InstallResult): string {
 
 export function renderList(result: { items: InstalledSkill[]; skillsDir: string }): string {
   if (!result.items?.length) return `还没有安装技能。目录：${result.skillsDir}`
-  const lines = result.items.map((it, i) => `${i + 1}. ${it.name} (${it.slug})${it.version ? ` v${it.version}` : ''}`)
+  const lines = result.items.map((it, i) => `${i + 1}. ${it.name} (${it.canonicalName || it.slug})${it.version ? ` v${it.version}` : ''}`)
   return `已安装 ${result.items.length} 个技能（${result.skillsDir}）：\n${lines.join('\n')}`
 }
 

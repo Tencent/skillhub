@@ -1,6 +1,6 @@
 {
   "name": "skillhub-plugin",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "description": "DeepSeek Harness 插件：在对话中搜索、安装和管理 SkillHub 技能",
   "homepage": "https://github.com/Tencent/skillhub/tree/main/dsh-plugin#readme",
   "bugs": {

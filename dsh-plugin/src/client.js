@@ -135,6 +135,8 @@ window.__ModuleLoader__.load({
 .sh-mkt-filter.on{background:var(--dsw-specific-sidebar-nav-item-active,#ebeef2);color:var(--dsw-alias-label-primary,#17191c);font-weight:500}
 .sh-mkt-results{display:flex;align-items:baseline;justify-content:flex-start;gap:12px;padding:0 2px}
 .sh-mkt-summary{margin:0;color:var(--dsw-alias-label-tertiary,#7b8088);font-size:12px;font-variant-numeric:tabular-nums}
+.sh-mkt-fallback{color:var(--dsw-alias-state-warning-primary,#b45309)}
+.sh-mkt-fallback-all{margin-left:8px;padding:0;border:0;background:none;color:var(--dsw-alias-state-info-primary,#2563eb);font:inherit;cursor:pointer;text-decoration:underline}
 .sh-mkt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:10px}
 .sh-mkt-card{position:relative;min-width:0;min-height:188px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--dsw-alias-border-l2,#e2e4e8);border-radius:10px;padding:14px;background:var(--dsw-alias-bg-layer-3,#fff)}
 .sh-mkt-card.clickable{cursor:pointer;width:100%;font:inherit;color:inherit;text-align:left}
@@ -406,6 +408,9 @@ window.__ModuleLoader__.load({
       "action.close": "关闭",
       "badge.installed": "已装",
       "search.hint": "点击卡片查看详情并安装 · {n} 条",
+      "search.fallback": "没有找到「{q}」相关技能，以下为热门技能",
+      "search.fallbackCat": "「{c}」分类下没有找到「{q}」，以下为该分类热门技能",
+      "search.fallbackAll": "在全部分类中搜索",
       "search.empty": "没有结果",
       "tool.failed": "工具执行失败：{m}",
       "tab.overview": "概述",
@@ -550,6 +555,9 @@ window.__ModuleLoader__.load({
       "action.close": "Close",
       "badge.installed": "On",
       "search.hint": "Click a card to view details and install · {n}",
+      "search.fallback": "No skills found for \"{q}\" — showing popular skills instead",
+      "search.fallbackCat": "No \"{q}\" in {c} — showing popular skills in this category",
+      "search.fallbackAll": "Search all categories",
       "search.empty": "No results",
       "tool.failed": "Tool failed: {m}",
       "tab.overview": "Overview",
@@ -1043,6 +1051,7 @@ window.__ModuleLoader__.load({
       const [pane, setPane] = useState({ loading: false, error: "", data: null });
       const cacheRef = React.useRef({});
       const installed = !!view.installed;
+      const ref = item.canonicalName || item.slug;
       useEffect(() => { setView(item); }, [item]);
       const applyDetail = (d) => {
         if (!d) return;
@@ -1064,11 +1073,11 @@ window.__ModuleLoader__.load({
       };
       useEffect(() => {
         let live = true;
-        api("detail", { slug: item.slug })
+        api("detail", { slug: ref })
           .then((d) => { if (live) applyDetail(d); })
           .catch(() => {});
         return () => { live = false; };
-      }, [item.slug]);
+      }, [ref]);
       useEffect(() => {
         if (tab === "overview") return;
         const cached = cacheRef.current[tab];
@@ -1078,7 +1087,7 @@ window.__ModuleLoader__.load({
         }
         let live = true;
         setPane({ loading: true, error: "", data: null });
-        api("skillTab", { slug: item.slug, tab })
+        api("skillTab", { slug: ref, tab })
           .then((d) => {
             if (!live) return;
             cacheRef.current[tab] = d;
@@ -1089,12 +1098,12 @@ window.__ModuleLoader__.load({
             setPane({ loading: false, error: e.message || String(e), data: null });
           });
         return () => { live = false; };
-      }, [item.slug, tab]);
+      }, [ref, tab]);
       const run = async (method, extra) => {
         const ver = extra && extra.version;
         setWorking(ver || method);
         try {
-          const result = await api(method, { slug: item.slug, ...(extra || {}) });
+          const result = await api(method, { slug: method === "install" ? ref : item.slug, ...(extra || {}) });
           if (method === "install") {
             item.installed = true;
             if (result.version) item.version = result.version;
@@ -1103,7 +1112,7 @@ window.__ModuleLoader__.load({
             onInstalled?.(item);
             const shown = (view.name || item.name) + (item.version ? " v" + String(item.version).replace(/^v/i, "") : "");
             setToast(tr("toast.installed", { name: shown }));
-            api("detail", { slug: item.slug }).then(applyDetail).catch(() => {});
+            api("detail", { slug: ref }).then(applyDetail).catch(() => {});
           } else {
             item.installed = false;
             setView((cur) => ({ ...cur, installed: false }));
@@ -2039,6 +2048,7 @@ window.__ModuleLoader__.load({
       const [page, setPage] = useState(1);
       const [items, setItems] = useState([]);
       const [total, setTotal] = useState(0);
+      const [fallback, setFallback] = useState(false);
       const [hasMore, setHasMore] = useState(false);
       const [status, setStatus] = useState("loading");
       const [err, setErr] = useState("");
@@ -2065,6 +2075,7 @@ window.__ModuleLoader__.load({
             const next = d.items || [];
             setItems((cur) => page === 1 ? next : cur.concat(next));
             setTotal(Number(d.total) || 0);
+            if (page === 1) setFallback(!!d.fallback && !!submitted);
             setHasMore(!!d.hasMore);
             setStatus("ready");
             setErr("");
@@ -2075,6 +2086,7 @@ window.__ModuleLoader__.load({
             if (page === 1) {
               setItems([]);
               setTotal(0);
+              setFallback(false);
               setHasMore(false);
             }
             setStatus("error");
@@ -2133,7 +2145,14 @@ window.__ModuleLoader__.load({
           }, tr("cat." + key))),
         ),
         status === "ready" ? h("div", { className: "sh-mkt-results" },
-          h("p", { className: "sh-mkt-summary" }, tr("search.hint", { n: total || items.length })),
+          fallback ? h("p", { className: "sh-mkt-summary sh-mkt-fallback", role: "status" },
+            category ? tr("search.fallbackCat", { q: submitted, c: tr("cat." + category) }) : tr("search.fallback", { q: submitted }),
+            category ? h("button", {
+              type: "button",
+              className: "sh-mkt-fallback-all",
+              onClick: () => { setReason("cat"); setCategory(""); setPage(1); },
+            }, tr("search.fallbackAll")) : null,
+          ) : h("p", { className: "sh-mkt-summary" }, tr("search.hint", { n: total || items.length })),
         ) : null,
         searching ? h(LoadingStatus, { text: tr("mkt.searching", { q: submitted }) }) : null,
         skeleton ? h("div", { className: "sh-mkt-results" },

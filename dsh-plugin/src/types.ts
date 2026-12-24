@@ -39,6 +39,7 @@ export interface SkillIntegrity {
 export interface SkillCard {
   id: string
   slug: string
+  canonicalName?: string
   name: string
   description: string
   category: string
@@ -72,6 +73,7 @@ export interface SearchResult {
 
 export interface InstalledSkill {
   slug: string
+  canonicalName?: string
   name: string
   description: string
   version?: string
@@ -90,6 +92,7 @@ export type InstalledSkillMeta = InstalledSkill & SkillMetaStat
 
 export interface InstallResult {
   slug: string
+  canonicalName?: string
   name: string
   version: string
   path: string

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { collectQueries, fetchSkillCard, flattenDetail, mapIntegrity, mapSecurityReports, mapSkill, mergeBySlug, pageFromOffset, parseSearchResponse, parseSlug, searchSkills } from '../api.js'
+import { collectQueries, fetchSkillCard, flattenDetail, mapIntegrity, mapSecurityReports, mapSkill, mergeBySlug, pageFromOffset, parseSearchResponse, parseSkillRef, parseSlug, searchSkills, skillApiUrl } from '../api.js'
 import { categoryLabel, parseCategory } from '../categories.js'
 import { withDefaults } from '../config-store.js'
 import type { PluginConfig, SkillHubListResponse } from '../types.js'
@@ -18,7 +18,7 @@ test('parseSearchResponse maps SkillHub list payload', () => {
   assert.equal(parsed.items[0].slug, 'pdf-image-text-extractor')
   assert.equal(parsed.items[0].name, 'PDF和图片文字提取')
   assert.equal(parsed.items[0].categoryLabel, '办公效率')
-  assert.equal(parsed.items[0].pageUrl, 'https://skillhub.cn/skills/pdf-image-text-extractor')
+  assert.equal(parsed.items[0].pageUrl, 'https://skillhub.cn/skills/user_5f9c21aa/pdf-image-text-extractor')
   assert.equal(parsed.items[0].id, '@user_5f9c21aa/pdf-image-text-extractor')
   assert.equal(parsed.items[0].installed, false)
   assert.equal(parsed.items[0].verified, true)
@@ -50,6 +50,21 @@ test('parseSlug accepts canonical names', () => {
   assert.equal(parseSlug('pdf-ocr-md'), 'pdf-ocr-md')
   assert.throws(() => parseSlug('../etc'), /无效 slug/)
   assert.throws(() => parseSlug(''), /无效 slug/)
+})
+
+test('parseSkillRef keeps the namespace for downloads', () => {
+  assert.equal(parseSkillRef('@tencent-adm/Cheso'), '@tencent-adm/cheso')
+  assert.equal(parseSkillRef('cheso'), 'cheso')
+  assert.equal(parseSkillRef('tencent-adm/cheso'), 'cheso')
+  assert.throws(() => parseSkillRef('@ns/../etc'), /无效 slug/)
+  assert.equal(parseSkillRef('@bad ns/x'), 'x')
+})
+
+test('mapSkill exposes canonicalName only when the API provides it', () => {
+  const card = mapSkill({ slug: 'cheso', namespace: { canonicalName: '@tencent-adm/cheso' } }, 'https://skillhub.cn')
+  assert.equal(card?.canonicalName, '@tencent-adm/cheso')
+  assert.equal(mapSkill({ slug: 'cheso', ownerName: 'u_1' }, 'https://skillhub.cn')?.canonicalName, undefined)
+  assert.equal(mapSkill({ slug: 'cheso', namespace: { handle: 'tencent-adm' } }, 'https://skillhub.cn')?.canonicalName, '@tencent-adm/cheso')
 })
 
 test('category helpers', () => {
@@ -177,6 +192,31 @@ test('fetchSkillCard maps /api/v1/skills/:slug', async () => {
   assert.equal(card?.installed, true)
   assert.equal(card?.integrity?.signed, true)
   assert.equal(card?.integrity?.contentHash, 'ab'.repeat(32))
+})
+
+test('fetchSkillCard passes the namespace to detail and signature APIs', async () => {
+  const seen: string[] = []
+  const card = await fetchSkillCard('@tencent-adm/cheso', testCfg(), new Set(['cheso']), undefined, async <T>(url: string) => {
+    seen.push(String(url))
+    if (String(url).includes('/signature')) return { signed: false } as T
+    return {
+      latestVersion: { version: '1.0.3' },
+      namespace: { canonicalName: '@tencent-adm/cheso', handle: 'tencent-adm' },
+      skill: { slug: 'cheso', displayName: 'Cheso' },
+    } as T
+  })
+  assert.deepEqual(seen, [
+    'https://api.skillhub.cn/api/v1/skills/cheso?namespace=tencent-adm',
+    'https://api.skillhub.cn/api/v1/open/skills/cheso/versions/1.0.3/signature?namespace=tencent-adm',
+  ])
+  assert.equal(card?.installed, true)
+  assert.equal(card?.canonicalName, '@tencent-adm/cheso')
+  assert.equal(card?.pageUrl, 'https://skillhub.cn/skills/tencent-adm/cheso')
+})
+
+test('skillApiUrl only adds namespace for canonical refs', () => {
+  assert.equal(skillApiUrl(testCfg(), 'tianji', 'versions'), 'https://api.skillhub.cn/api/v1/skills/tianji/versions')
+  assert.equal(skillApiUrl(testCfg(), '@tencent-adm/cheso', 'evaluation'), 'https://api.skillhub.cn/api/v1/skills/cheso/evaluation?namespace=tencent-adm')
 })
 
 test('fetchSkillCard returns null when remote fails', async () => {

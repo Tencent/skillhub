@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { fetchOpts, parseSlug } from './api.js'
+import { fetchOpts, parseSkillRef, parseSlug } from './api.js'
 import { fetchBytes } from './http.js'
 import { unzipToFiles } from './unzip.js'
 import type { InstalledSkill, InstalledSkillMeta, InstallResult, PluginConfig, SkillMetaStat } from './types.js'
@@ -40,9 +40,11 @@ export function parseVersion(raw: unknown): string {
 
 export async function installSkill(slug: string, cfg: PluginConfig, deps: InstallDeps = defaultDeps, signal?: AbortSignal, version?: string): Promise<InstallResult> {
   const id = parseSlug(slug)
+  const ref = parseSkillRef(slug)
   const requested = parseVersion(version)
-  const files = await downloadSkillFiles(id, cfg, deps, signal, requested)
+  const files = await downloadSkillFiles(ref, cfg, deps, signal, requested)
   if (!files['SKILL.md']) throw new Error(`技能 ${id} 缺少 SKILL.md`)
+  if (ref.startsWith('@')) files[SKILL_META_FILE] = withCanonicalName(files[SKILL_META_FILE], ref)
   const target = skillDir(cfg.skillsDir, id)
   await mkdir(cfg.skillsDir, { recursive: true })
   const staging = await mkdtemp(join(cfg.skillsDir, `.tmp-${id}-`))
@@ -62,6 +64,7 @@ export async function installSkill(slug: string, cfg: PluginConfig, deps: Instal
   const meta = parseFrontmatter(files['SKILL.md'].toString('utf8'))
   return {
     slug: id,
+    ...(ref.startsWith('@') ? { canonicalName: ref } : {}),
     name: meta.name || id,
     version: meta.version || requested,
     path: target,
@@ -69,8 +72,30 @@ export async function installSkill(slug: string, cfg: PluginConfig, deps: Instal
   }
 }
 
+/** SkillHub zip 自带的元数据文件;安装时补写 canonicalName,已安装技能据此带命名空间访问 SkillHub。 */
+const SKILL_META_FILE = '_meta.json'
+
+function withCanonicalName(raw: Buffer | undefined, canonicalName: string): Buffer {
+  let meta: Record<string, unknown> = {}
+  try {
+    const parsed = raw ? JSON.parse(raw.toString('utf8')) : {}
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed
+  } catch { /* 损坏的 _meta.json 直接覆盖 */ }
+  return Buffer.from(`${JSON.stringify({ ...meta, canonicalName }, null, 2)}\n`)
+}
+
+async function readCanonicalName(dir: string, slug: string): Promise<string | undefined> {
+  try {
+    const meta = JSON.parse(await readFile(join(dir, SKILL_META_FILE), 'utf8')) as { canonicalName?: unknown }
+    const ref = parseSkillRef(String(meta.canonicalName || ''))
+    return ref.startsWith('@') && parseSlug(ref) === slug ? ref : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function downloadSkillFiles(slug: string, cfg: PluginConfig, deps: InstallDeps = defaultDeps, signal?: AbortSignal, version?: string): Promise<Record<string, Buffer>> {
-  const id = parseSlug(slug)
+  const id = parseSkillRef(slug)
   const ver = parseVersion(version)
   const zipUrl = `${cfg.apiBase.replace(/\/$/, '')}/api/v1/download?slug=${encodeURIComponent(id)}${ver ? `&version=${encodeURIComponent(ver)}` : ''}&source=dsh`
   const { body, contentType } = await deps.fetchBytes(zipUrl, fetchOpts(cfg), signal)
@@ -111,8 +136,10 @@ export async function listInstalled(skillsDir: string): Promise<InstalledSkillMe
       const text = await readFile(skillMd, 'utf8')
       const meta = parseFrontmatter(text)
       const metaStat = await statSkillDir(dir)
+      const canonicalName = await readCanonicalName(dir, name)
       out.push({
         slug: name,
+        ...(canonicalName ? { canonicalName } : {}),
         name: meta.name || name,
         description: meta.description || '',
         version: meta.version,
