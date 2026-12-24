@@ -8,7 +8,13 @@
 
 ### Fixed
 
-- 「一键安装」带命名空间的技能（如 `@tencent-adm/cheso`）时按 canonical 名称下载，修复只传短 slug 导致 `HTTP 404 Skill not found`；本地安装目录、已安装状态与卸载仍使用短 slug
+- 带命名空间的技能（如 `@tencent-adm/cheso`）按 canonical 名称访问 SkillHub：一键安装 / 安装指定版本的下载、详情、签名、版本历史与评测都带上命名空间，修复只传短 slug 导致的 `HTTP 404 Skill not found`；本地安装目录、已安装状态与卸载仍使用短 slug
+- 「打开主页」改为 `skillhub.cn/skills/{命名空间}/{slug}`，修复技能页显示 Skill Not Found
+- 对话中 `skillhub_search` 结果向模型提供 canonical 名称，`skillhub_install` 可直接安装带命名空间的技能
+
+### Changed
+
+- Skill 广场搜索无结果、回退为热门技能时给出提示，而不是只显示总数；选中分类时提供「在全部分类中搜索」
 
 ## [0.2.18] - 2026-11-24
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { collectQueries, fetchSkillCard, flattenDetail, mapIntegrity, mapSecurityReports, mapSkill, mergeBySlug, pageFromOffset, parseSearchResponse, parseSkillRef, parseSlug, searchSkills } from '../api.js'
+import { collectQueries, fetchSkillCard, flattenDetail, mapIntegrity, mapSecurityReports, mapSkill, mergeBySlug, pageFromOffset, parseSearchResponse, parseSkillRef, parseSlug, searchSkills, skillApiUrl } from '../api.js'
 import { categoryLabel, parseCategory } from '../categories.js'
 import { withDefaults } from '../config-store.js'
 import type { PluginConfig, SkillHubListResponse } from '../types.js'
@@ -18,7 +18,7 @@ test('parseSearchResponse maps SkillHub list payload', () => {
   assert.equal(parsed.items[0].slug, 'pdf-image-text-extractor')
   assert.equal(parsed.items[0].name, 'PDF和图片文字提取')
   assert.equal(parsed.items[0].categoryLabel, '办公效率')
-  assert.equal(parsed.items[0].pageUrl, 'https://skillhub.cn/skills/pdf-image-text-extractor')
+  assert.equal(parsed.items[0].pageUrl, 'https://skillhub.cn/skills/user_5f9c21aa/pdf-image-text-extractor')
   assert.equal(parsed.items[0].id, '@user_5f9c21aa/pdf-image-text-extractor')
   assert.equal(parsed.items[0].installed, false)
   assert.equal(parsed.items[0].verified, true)
@@ -191,6 +191,31 @@ test('fetchSkillCard maps /api/v1/skills/:slug', async () => {
   assert.equal(card?.installed, true)
   assert.equal(card?.integrity?.signed, true)
   assert.equal(card?.integrity?.contentHash, 'ab'.repeat(32))
+})
+
+test('fetchSkillCard passes the namespace to detail and signature APIs', async () => {
+  const seen: string[] = []
+  const card = await fetchSkillCard('@tencent-adm/cheso', testCfg(), new Set(['cheso']), undefined, async <T>(url: string) => {
+    seen.push(String(url))
+    if (String(url).includes('/signature')) return { signed: false } as T
+    return {
+      latestVersion: { version: '1.0.3' },
+      namespace: { canonicalName: '@tencent-adm/cheso', handle: 'tencent-adm' },
+      skill: { slug: 'cheso', displayName: 'Cheso' },
+    } as T
+  })
+  assert.deepEqual(seen, [
+    'https://api.skillhub.cn/api/v1/skills/cheso?namespace=tencent-adm',
+    'https://api.skillhub.cn/api/v1/open/skills/cheso/versions/1.0.3/signature?namespace=tencent-adm',
+  ])
+  assert.equal(card?.installed, true)
+  assert.equal(card?.canonicalName, '@tencent-adm/cheso')
+  assert.equal(card?.pageUrl, 'https://skillhub.cn/skills/tencent-adm/cheso')
+})
+
+test('skillApiUrl only adds namespace for canonical refs', () => {
+  assert.equal(skillApiUrl(testCfg(), 'tianji', 'versions'), 'https://api.skillhub.cn/api/v1/skills/tianji/versions')
+  assert.equal(skillApiUrl(testCfg(), '@tencent-adm/cheso', 'evaluation'), 'https://api.skillhub.cn/api/v1/skills/cheso/evaluation?namespace=tencent-adm')
 })
 
 test('fetchSkillCard returns null when remote fails', async () => {

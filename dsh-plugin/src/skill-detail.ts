@@ -1,4 +1,4 @@
-import { fetchOpts, parseSlug } from './api.js'
+import { fetchOpts, parseSkillRef, skillApiUrl } from './api.js'
 import { fetchJson } from './http.js'
 import type { PluginConfig } from './types.js'
 
@@ -36,7 +36,7 @@ export async function fetchEvalScore(
   deps: DetailDeps = defaultDeps,
   signal?: AbortSignal,
 ): Promise<number | null> {
-  const id = parseSlug(slug)
+  const id = parseSkillRef(slug)
   try {
     const raw = await deps.fetchJson<EvalRaw>(url(cfg, id, 'evaluation'), fetchOpts(cfg), signal)
     return overallScore(raw.dimensions)
@@ -52,7 +52,7 @@ export async function fetchSkillTab(
   deps: DetailDeps = defaultDeps,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  const id = parseSlug(slug)
+  const id = parseSkillRef(slug)
   if (tab === 'versions') {
     const raw = await deps.fetchJson<VersionList>(url(cfg, id, 'versions'), fetchOpts(cfg), signal)
     return {
@@ -99,8 +99,8 @@ function sanitizeEval(raw: EvalRaw): Record<string, unknown> {
   }
 }
 
-function url(cfg: PluginConfig, slug: string, suffix: string): string {
-  return `${cfg.apiBase.replace(/\/$/, '')}/api/v1/skills/${encodeURIComponent(slug)}/${suffix}`
+function url(cfg: PluginConfig, ref: string, suffix: string): string {
+  return skillApiUrl(cfg, ref, suffix)
 }
 
 interface VersionList {

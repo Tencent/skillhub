@@ -25,11 +25,24 @@ export function parseSlug(raw: string): string {
   return slug.toLowerCase()
 }
 
-/** 下载用的技能引用:带命名空间时保留 `@ns/slug`(同名 slug 可能属于不同命名空间),否则退回短 slug。 */
+/** 技能引用:带命名空间时保留 `@ns/slug`(同名 slug 可能属于不同命名空间,SkillHub 按短 slug 查不到),否则退回短 slug。 */
 export function parseSkillRef(raw: string): string {
   const slug = parseSlug(raw)
+  const namespace = refNamespace(raw)
+  return namespace ? `@${namespace}/${slug}` : slug
+}
+
+function refNamespace(raw: string): string {
   const m = String(raw || '').trim().match(/^@([a-z0-9][a-z0-9_-]{0,127})\/[^/]+$/i)
-  return m ? `@${m[1]}/${slug}` : slug
+  return m ? m[1] : ''
+}
+
+/** `/api/v1/skills/{slug}[/suffix]`,带命名空间时追加 `namespace=`,与 skillhub.cn 网页的调用方式一致。 */
+export function skillApiUrl(cfg: PluginConfig, ref: string, suffix = ''): string {
+  const slug = parseSlug(ref)
+  const namespace = refNamespace(ref)
+  const path = `${cfg.apiBase.replace(/\/$/, '')}/api/v1/skills/${encodeURIComponent(slug)}${suffix ? `/${suffix}` : ''}`
+  return namespace ? `${path}?namespace=${encodeURIComponent(namespace)}` : path
 }
 
 export function flattenDetail(raw: SkillHubDetailRaw | null | undefined): SkillHubSkillRaw {
@@ -60,15 +73,15 @@ export async function fetchSkillCard(
   signal?: AbortSignal,
   fetchJsonImpl?: typeof fetchJson,
 ): Promise<SkillCard | null> {
-  const id = parseSlug(slug)
+  const ref = parseSkillRef(slug)
   const fetchImpl = fetchJsonImpl || fetchJson
-  const url = `${cfg.apiBase.replace(/\/$/, '')}/api/v1/skills/${encodeURIComponent(id)}`
   try {
-    const raw = await fetchImpl<SkillHubDetailRaw>(url, fetchOpts(cfg), signal)
+    const raw = await fetchImpl<SkillHubDetailRaw>(skillApiUrl(cfg, ref), fetchOpts(cfg), signal)
     const card = mapSkill(flattenDetail(raw), cfg.webBase, installed)
     if (!card?.version) return card
     try {
-      const sigUrl = `${cfg.apiBase.replace(/\/$/, '')}/api/v1/open/skills/${encodeURIComponent(id)}/versions/${encodeURIComponent(card.version)}/signature`
+      const namespace = refNamespace(ref)
+      const sigUrl = `${cfg.apiBase.replace(/\/$/, '')}/api/v1/open/skills/${encodeURIComponent(parseSlug(ref))}/versions/${encodeURIComponent(card.version)}/signature${namespace ? `?namespace=${encodeURIComponent(namespace)}` : ''}`
       const integrity = mapIntegrity(await fetchImpl<unknown>(sigUrl, fetchOpts(cfg), signal))
       if (integrity) card.integrity = integrity
     } catch { /* signature is optional */ }
@@ -85,6 +98,7 @@ export function mapSkill(raw: SkillHubSkillRaw, webBase: string, installed?: Set
   const description = String(raw.description_zh || raw.description || '').trim()
   const category = String(raw.category || '').trim()
   const id = String(raw.namespace?.canonicalName || `@${raw.ownerName || 'skill'}/${slug}`)
+  const handle = String(raw.namespace?.handle || refNamespace(raw.namespace?.canonicalName || ''))
   const card: SkillCard = {
     id,
     slug,
@@ -96,7 +110,7 @@ export function mapSkill(raw: SkillHubSkillRaw, webBase: string, installed?: Set
     downloads: Number(raw.downloads) || 0,
     stars: Number(raw.stars) || 0,
     installs: Number(raw.installs) || 0,
-    pageUrl: `${webBase.replace(/\/$/, '')}/skills/${encodeURIComponent(slug)}`,
+    pageUrl: `${webBase.replace(/\/$/, '')}/skills/${handle ? `${encodeURIComponent(handle)}/` : ''}${encodeURIComponent(slug)}`,
     owner: raw.ownerName || raw.namespace?.handle,
     installed: installed?.has(slug) || false,
   }

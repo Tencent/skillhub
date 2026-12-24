@@ -28,6 +28,19 @@ test('fetchSkillTab versions sanitize payload', async () => {
   assert.equal((versions.versions as Array<{ version: string }>).length, 2)
 })
 
+test('fetchSkillTab and fetchEvalScore pass the namespace for canonical refs', async () => {
+  const seen: string[] = []
+  const deps = { fetchJson: async <T>(url: string) => { seen.push(String(url)); return {} as T } }
+  await fetchSkillTab('@tencent-adm/cheso', 'versions', testCfg(), deps)
+  await fetchSkillTab('@tencent-adm/cheso', 'evaluation', testCfg(), deps)
+  await fetchEvalScore('@tencent-adm/cheso', testCfg(), deps)
+  assert.deepEqual(seen.map((u) => u.replace(/^.*\/api\/v1/, '')), [
+    '/skills/cheso/versions?namespace=tencent-adm',
+    '/skills/cheso/evaluation?namespace=tencent-adm',
+    '/skills/cheso/evaluation?namespace=tencent-adm',
+  ])
+})
+
 test('fetchEvalScore returns overall TRACE score', async () => {
   const score = await fetchEvalScore('ima-skills', testCfg(), {
     fetchJson: async <T>() => ({
