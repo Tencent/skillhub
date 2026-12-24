@@ -25,6 +25,13 @@ export function parseSlug(raw: string): string {
   return slug.toLowerCase()
 }
 
+/** 下载用的技能引用:带命名空间时保留 `@ns/slug`(同名 slug 可能属于不同命名空间),否则退回短 slug。 */
+export function parseSkillRef(raw: string): string {
+  const slug = parseSlug(raw)
+  const m = String(raw || '').trim().match(/^@([a-z0-9][a-z0-9_-]{0,127})\/[^/]+$/i)
+  return m ? `@${m[1]}/${slug}` : slug
+}
+
 export function flattenDetail(raw: SkillHubDetailRaw | null | undefined): SkillHubSkillRaw {
   const skill = raw?.skill || {}
   const stats = skill.stats || {}
@@ -93,6 +100,7 @@ export function mapSkill(raw: SkillHubSkillRaw, webBase: string, installed?: Set
     owner: raw.ownerName || raw.namespace?.handle,
     installed: installed?.has(slug) || false,
   }
+  if (raw.namespace?.canonicalName) card.canonicalName = String(raw.namespace.canonicalName)
   if (raw.iconUrl) card.iconUrl = String(raw.iconUrl)
   const publisher = raw.publisher
   if (publisher?.verified) {

@@ -140,6 +140,22 @@ test('install uses zip download API', async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+test('install downloads namespaced skills by canonical name into the short-slug dir', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skillhub-test-'))
+  const cfg = testCfg(dir)
+  const zip = makeZip({ 'SKILL.md': '---\nname: cheso\n---\n' })
+  const result = await installSkill('@tencent-adm/cheso', cfg, {
+    fetchBytes: async (url) => {
+      assert.match(String(url), /\/api\/v1\/download\?slug=%40tencent-adm%2Fcheso&source=dsh$/)
+      return { body: zip, contentType: 'application/zip' }
+    },
+  })
+  assert.equal(result.slug, 'cheso')
+  assert.equal(result.path, join(dir, 'cheso'))
+  assert.deepEqual([...await installedSlugs(dir)], ['cheso'])
+  await rm(dir, { recursive: true, force: true })
+})
+
 test('install accepts octet-stream zip by magic bytes', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'skillhub-magic-'))
   const zip = makeZip({ 'SKILL.md': '---\nname: magic\n---\n' })

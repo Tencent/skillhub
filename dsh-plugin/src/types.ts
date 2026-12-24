@@ -39,6 +39,7 @@ export interface SkillIntegrity {
 export interface SkillCard {
   id: string
   slug: string
+  canonicalName?: string
   name: string
   description: string
   category: string

@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { fetchOpts, parseSlug } from './api.js'
+import { fetchOpts, parseSkillRef, parseSlug } from './api.js'
 import { fetchBytes } from './http.js'
 import { unzipToFiles } from './unzip.js'
 import type { InstalledSkill, InstalledSkillMeta, InstallResult, PluginConfig, SkillMetaStat } from './types.js'
@@ -41,7 +41,7 @@ export function parseVersion(raw: unknown): string {
 export async function installSkill(slug: string, cfg: PluginConfig, deps: InstallDeps = defaultDeps, signal?: AbortSignal, version?: string): Promise<InstallResult> {
   const id = parseSlug(slug)
   const requested = parseVersion(version)
-  const files = await downloadSkillFiles(id, cfg, deps, signal, requested)
+  const files = await downloadSkillFiles(parseSkillRef(slug), cfg, deps, signal, requested)
   if (!files['SKILL.md']) throw new Error(`技能 ${id} 缺少 SKILL.md`)
   const target = skillDir(cfg.skillsDir, id)
   await mkdir(cfg.skillsDir, { recursive: true })
@@ -70,7 +70,7 @@ export async function installSkill(slug: string, cfg: PluginConfig, deps: Instal
 }
 
 async function downloadSkillFiles(slug: string, cfg: PluginConfig, deps: InstallDeps = defaultDeps, signal?: AbortSignal, version?: string): Promise<Record<string, Buffer>> {
-  const id = parseSlug(slug)
+  const id = parseSkillRef(slug)
   const ver = parseVersion(version)
   const zipUrl = `${cfg.apiBase.replace(/\/$/, '')}/api/v1/download?slug=${encodeURIComponent(id)}${ver ? `&version=${encodeURIComponent(ver)}` : ''}&source=dsh`
   const { body, contentType } = await deps.fetchBytes(zipUrl, fetchOpts(cfg), signal)

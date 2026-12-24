@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { collectQueries, fetchSkillCard, flattenDetail, mapIntegrity, mapSecurityReports, mapSkill, mergeBySlug, pageFromOffset, parseSearchResponse, parseSlug, searchSkills } from '../api.js'
+import { collectQueries, fetchSkillCard, flattenDetail, mapIntegrity, mapSecurityReports, mapSkill, mergeBySlug, pageFromOffset, parseSearchResponse, parseSkillRef, parseSlug, searchSkills } from '../api.js'
 import { categoryLabel, parseCategory } from '../categories.js'
 import { withDefaults } from '../config-store.js'
 import type { PluginConfig, SkillHubListResponse } from '../types.js'
@@ -50,6 +50,20 @@ test('parseSlug accepts canonical names', () => {
   assert.equal(parseSlug('pdf-ocr-md'), 'pdf-ocr-md')
   assert.throws(() => parseSlug('../etc'), /无效 slug/)
   assert.throws(() => parseSlug(''), /无效 slug/)
+})
+
+test('parseSkillRef keeps the namespace for downloads', () => {
+  assert.equal(parseSkillRef('@tencent-adm/Cheso'), '@tencent-adm/cheso')
+  assert.equal(parseSkillRef('cheso'), 'cheso')
+  assert.equal(parseSkillRef('tencent-adm/cheso'), 'cheso')
+  assert.throws(() => parseSkillRef('@ns/../etc'), /无效 slug/)
+  assert.equal(parseSkillRef('@bad ns/x'), 'x')
+})
+
+test('mapSkill exposes canonicalName only when the API provides it', () => {
+  const card = mapSkill({ slug: 'cheso', namespace: { canonicalName: '@tencent-adm/cheso' } }, 'https://skillhub.cn')
+  assert.equal(card?.canonicalName, '@tencent-adm/cheso')
+  assert.equal(mapSkill({ slug: 'cheso', ownerName: 'u_1' }, 'https://skillhub.cn')?.canonicalName, undefined)
 })
 
 test('category helpers', () => {

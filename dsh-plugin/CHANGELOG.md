@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.2.19] - 2026-12-24
+
+### Fixed
+
+- 「一键安装」带命名空间的技能（如 `@tencent-adm/cheso`）时按 canonical 名称下载，修复只传短 slug 导致 `HTTP 404 Skill not found`；本地安装目录、已安装状态与卸载仍使用短 slug
+
 ## [0.2.18] - 2026-11-24
 
 ### Changed

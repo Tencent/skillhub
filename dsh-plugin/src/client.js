@@ -1094,7 +1094,8 @@ window.__ModuleLoader__.load({
         const ver = extra && extra.version;
         setWorking(ver || method);
         try {
-          const result = await api(method, { slug: item.slug, ...(extra || {}) });
+          const ref = method === "install" ? (view.canonicalName || item.canonicalName || item.slug) : item.slug;
+          const result = await api(method, { slug: ref, ...(extra || {}) });
           if (method === "install") {
             item.installed = true;
             if (result.version) item.version = result.version;

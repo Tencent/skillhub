@@ -129,9 +129,23 @@ test('desktop tool cards render durable DSH events and surface every state', asy
       await act(async () => { card.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true })) })
       assert.ok(b.dom.window.document.querySelector('[role="dialog"]'))
       await b.click('Install')
-      assert.ok(b.requests.some(({ body }) => body.method === 'install'))
+      assert.ok(b.requests.some(({ body }) => body.method === 'install' && body.slug === 'pdf'))
       assert.match(b.container.textContent || '', /On/)
       assert.equal(b.requests[0].url, 'dsh-app://app/skillhub', 'retain desktop authenticated protocol forwarding')
+    } finally { await b.close() }
+  })
+
+  await t.test('install sends the canonical name for namespaced skills', async () => {
+    const namespaced = { ...skill, slug: 'cheso', canonicalName: '@tencent-adm/cheso', installed: false }
+    const b = bench(undefined, ({ body }) => body.method === 'detail' ? { card: namespaced } : { name: namespaced.name, slug: 'cheso' })
+    try {
+      await b.renderCards(result('skillhub_search', { kind: 'skillhub-search', items: [namespaced] }))
+      const card = b.container.querySelector('.sh-card')!
+      await act(async () => { card.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true })) })
+      await b.click('Install')
+      const install = b.requests.find(({ body }) => body.method === 'install')
+      assert.equal(install?.body.slug, '@tencent-adm/cheso')
+      assert.ok(b.requests.filter(({ body }) => body.method === 'detail').every(({ body }) => body.slug === 'cheso'))
     } finally { await b.close() }
   })
 
