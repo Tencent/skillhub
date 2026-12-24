@@ -151,8 +151,36 @@ test('install downloads namespaced skills by canonical name into the short-slug 
     },
   })
   assert.equal(result.slug, 'cheso')
+  assert.equal(result.canonicalName, '@tencent-adm/cheso')
   assert.equal(result.path, join(dir, 'cheso'))
   assert.deepEqual([...await installedSlugs(dir)], ['cheso'])
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('install records the canonical name in _meta.json and listInstalled reads it back', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skillhub-test-'))
+  const cfg = testCfg(dir)
+  const zip = makeZip({ 'SKILL.md': '---\nname: cheso\n---\n', '_meta.json': '{"ownerId":"535684","slug":"cheso","version":"1.0.3"}' })
+  await installSkill('@tencent-adm/cheso', cfg, { fetchBytes: async () => ({ body: zip, contentType: 'application/zip' }) })
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'cheso', '_meta.json'), 'utf8')), { ownerId: '535684', slug: 'cheso', version: '1.0.3', canonicalName: '@tencent-adm/cheso' })
+  const plain = makeZip({ 'SKILL.md': '---\nname: plain\n---\n' })
+  await installSkill('plain', cfg, { fetchBytes: async () => ({ body: plain, contentType: 'application/zip' }) })
+  await mkdir(join(dir, 'other'))
+  await writeFile(join(dir, 'other', 'SKILL.md'), '---\nname: other\n---\n')
+  await writeFile(join(dir, 'other', '_meta.json'), '{"canonicalName":"@ns/not-other"}')
+  await mkdir(join(dir, 'broken'))
+  await writeFile(join(dir, 'broken', 'SKILL.md'), '---\nname: broken\n---\n')
+  await writeFile(join(dir, 'broken', '_meta.json'), '{oops')
+  const listed = Object.fromEntries((await listInstalled(dir)).map((it) => [it.slug, it.canonicalName]))
+  assert.deepEqual(listed, { broken: undefined, cheso: '@tencent-adm/cheso', other: undefined, plain: undefined })
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('install replaces a corrupt _meta.json when recording the canonical name', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skillhub-test-'))
+  const zip = makeZip({ 'SKILL.md': '---\nname: cheso\n---\n', '_meta.json': '[1]' })
+  await installSkill('@tencent-adm/cheso', testCfg(dir), { fetchBytes: async () => ({ body: zip, contentType: 'application/zip' }) })
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'cheso', '_meta.json'), 'utf8')), { canonicalName: '@tencent-adm/cheso' })
   await rm(dir, { recursive: true, force: true })
 })
 

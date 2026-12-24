@@ -64,6 +64,7 @@ test('mapSkill exposes canonicalName only when the API provides it', () => {
   const card = mapSkill({ slug: 'cheso', namespace: { canonicalName: '@tencent-adm/cheso' } }, 'https://skillhub.cn')
   assert.equal(card?.canonicalName, '@tencent-adm/cheso')
   assert.equal(mapSkill({ slug: 'cheso', ownerName: 'u_1' }, 'https://skillhub.cn')?.canonicalName, undefined)
+  assert.equal(mapSkill({ slug: 'cheso', namespace: { handle: 'tencent-adm' } }, 'https://skillhub.cn')?.canonicalName, '@tencent-adm/cheso')
 })
 
 test('category helpers', () => {

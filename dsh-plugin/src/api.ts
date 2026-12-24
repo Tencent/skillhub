@@ -114,7 +114,8 @@ export function mapSkill(raw: SkillHubSkillRaw, webBase: string, installed?: Set
     owner: raw.ownerName || raw.namespace?.handle,
     installed: installed?.has(slug) || false,
   }
-  if (raw.namespace?.canonicalName) card.canonicalName = String(raw.namespace.canonicalName)
+  const canonicalName = raw.namespace?.canonicalName || (raw.namespace?.handle ? `@${raw.namespace.handle}/${slug}` : '')
+  if (canonicalName) card.canonicalName = String(canonicalName)
   if (raw.iconUrl) card.iconUrl = String(raw.iconUrl)
   const publisher = raw.publisher
   if (publisher?.verified) {

@@ -337,7 +337,7 @@ export function renderInstall(result: InstallResult): string {
 
 export function renderList(result: { items: InstalledSkill[]; skillsDir: string }): string {
   if (!result.items?.length) return `还没有安装技能。目录：${result.skillsDir}`
-  const lines = result.items.map((it, i) => `${i + 1}. ${it.name} (${it.slug})${it.version ? ` v${it.version}` : ''}`)
+  const lines = result.items.map((it, i) => `${i + 1}. ${it.name} (${it.canonicalName || it.slug})${it.version ? ` v${it.version}` : ''}`)
   return `已安装 ${result.items.length} 个技能（${result.skillsDir}）：\n${lines.join('\n')}`
 }
 
